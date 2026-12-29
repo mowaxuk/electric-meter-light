@@ -1,0 +1,71 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark"><title>Electricity</title>
+<style>
+:root{--bg:#07090c;--card:#0e1217;--line:#1b222b;--tx:#c3ccd6;--dim:#7d8996;--hi:#e4eaf0;--ac:#35d0a5;--warn:#e0a63a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,"Segoe UI",sans-serif;padding:20px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:15px 17px;min-width:0}.card h2{font-size:14px;margin:0 0 8px;color:var(--dim);font-weight:600}
+.num{font-size:29px;color:var(--hi);font-weight:600;line-height:1.15}.dim{color:var(--dim);font-size:13px}.num+div{margin-top:5px}
+.note{border-left:3px solid var(--warn);padding:10px 14px;margin-bottom:16px;background:var(--card);border-radius:0 8px 8px 0}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-bottom:12px}.top h2{margin:0}
+.seg{display:flex;margin-left:auto;border:1px solid var(--line);border-radius:7px;overflow:hidden}.seg button{background:none;border:0;color:var(--dim);font:inherit;font-size:13px;padding:6px 12px;cursor:pointer}
+.seg button[aria-pressed=true]{background:#10231f;color:var(--hi)}button:focus-visible,summary:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
+.leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px}.k{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;flex:none}
+#plot{position:relative;height:250px}#plot svg{display:block;width:100%;height:100%}#plot text{fill:var(--dim);font-size:12px}
+.tip{position:absolute;top:0;pointer-events:none;background:#161c24;border:1px solid #2a3440;border-radius:8px;padding:8px 11px;font-size:13px;display:none;white-space:nowrap;z-index:2}.tip b{color:var(--hi)}.tip .r{display:flex;gap:16px;justify-content:space-between}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th{text-align:right;color:var(--dim);font-size:12.5px;font-weight:600;padding:7px 10px;white-space:nowrap}td{padding:8px 10px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}td.n{color:var(--hi)}
+details{margin-top:12px}summary{cursor:pointer;color:var(--dim);font-size:13px}.block{margin-bottom:16px}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,1fr)}}@media(max-width:600px){body{padding:12px}.seg{margin-left:0;width:100%}.seg button{flex:1;padding:8px 4px}}
+</style></head><body>
+<div id="note"></div><div class="grid" id="tiles"></div>
+<section class="card block"><div class="top"><h2 id="gt"></h2><div class="leg" id="leg"></div><div class="seg" id="seg"></div></div>
+<div id="plot"><div id="tip" class="tip"></div></div><details id="det"><summary>Show as a table</summary><div class="tw" id="tab"></div></details></section>
+<section class="card block tw"><h2>What’s using it</h2><div id="src"></div></section>
+<div class="dim block" id="foot"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const COL=['#338ced','#e76624','#00a888','#d28e05','#e24d8b'],GREY='#66727f';
+const R={hour:['Last hour','watts'],day:['24 hours','cost each hour'],month:['30 days','cost each day'],year:['12 months','cost each month']};
+let D=null,rng='day',busy=0;
+const gbp=p=>p>=99.5?'£'+(p/100).toFixed(2):p>0&&p<10?p.toFixed(1)+'p':Math.round(p)+'p',W=w=>w==null?'–':w>=1000?(w/1000).toFixed(2)+' kW':(w<10&&w>0?w.toFixed(1):Math.round(w))+' W',kwh=w=>(w/1000).toFixed(w<10000?2:1)+' kWh';
+const dt=(t,o)=>new Date(t*1e3).toLocaleString('en-GB',{timeZone:'Europe/London',...o}),ord=n=>n+(n%100>10&&n%100<14?'th':['th','st','nd','rd'][n%10]||'th');
+const nice=t=>ord(+dt(t,{day:'numeric'}))+' '+dt(t,{month:'long'}),iso=s=>nice(Date.parse(s.slice(0,10)+'T12:00Z')/1e3);
+$('#seg').innerHTML=Object.keys(R).map(k=>`<button data-r="${k}">${R[k][0]}</button>`).join('');
+$('#seg').onclick=e=>{const r=e.target.dataset.r;if(r){rng=r;load()}};
+const series=()=>[...D.plugs.map((p,i)=>({id:p.id,name:p.name,c:COL[i]})),...(D.has_meter?[{id:'other',name:'Everything else',c:GREY}]:[])];
+const lab=(t,long)=>rng=='hour'?dt(t,{hour:'2-digit',minute:'2-digit'}):rng=='day'?(long?dt(t,{weekday:'short'})+' ':'')+dt(t,{hour:'2-digit',minute:'2-digit'}):rng=='month'?(long?dt(t,{weekday:'short'})+' '+nice(t):dt(t,{day:'numeric',month:'short'})):dt(t,{month:long?'long':'short',year:long?'numeric':undefined});
+// last hour: units used in a minute x 60 = average watts. Everything else: pence
+const val=(b,id)=>{const v=b.v[id];return v?(rng=='hour'?v[0]*60:v[1]):0},fmt=v=>rng=='hour'?W(v):gbp(v);
+function tiles(){const d=D,m=d.has_meter,u=d.price.free_now?0:d.price.unit_p,sum=d.plugs.reduce((a,p)=>a+(p.w||0),0),w=m?d.meter_w:sum,any=m?d.meter_w!=null:d.plugs.some(p=>p.ok);
+ const c=(h,n,...t)=>`<section class="card"><h2>${h}</h2><div class="num">${n}</div>${t.filter(Boolean).map(x=>`<div class="dim">${x}</div>`).join('')}</section>`;
+ const where=m?'':' on the plugs',per=(k,h)=>{const t=d.totals[k];return c(h+where,gbp(t.all.p),kwh(t.all.wh)+(m?', before the standing charge':''),t.since?'Recording since '+nice(t.since)+', '+dt(t.since,{hour:'2-digit',minute:'2-digit'}):'')};
+ let h=c('Right now'+where,any?W(w):'–',any?(d.price.free_now?'Free electric is on, costing nothing':gbp(w/1000*u)+' an hour'):'No reading just now');
+ h+=per('today','Today')+per('week','This week')+per('month','This month');
+ const b=d.bill;h+=c('Next bill, estimate',b.old||b.early?'–':'£'+(b.pence/100).toFixed(0),b.old?'Needs the meter reading from the new bill':b.early?'Too soon to say':`${b.per_day.toFixed(1)} kWh a day since ${iso(b.start)}, up to about ${iso(b.next)}`,b.old||b.early?'':b.live?'From the meter sensor':'From your meter reading on '+nice(b.upto));
+ const a=d.always;h+=c('Always on'+(m?'':', plugs only'),a?W(a.w):'–',a?'£'+(a.w*8.76*d.price.unit_p/100).toFixed(0)+' a year, just for what never sleeps':'Needs a night of readings',a?`Used from 4am to 5am, ${a.nights==1?'last night':'middle of the last '+a.nights+' nights'}`:'');
+ $('#tiles').innerHTML=h;
+ $('#note').innerHTML=!m&&d.meter_waiting?`<div class="note">${esc(d.meter_waiting)} Until then this only counts the smart plugs, not the whole home.</div>`:m&&!d.meter_ok?'<div class="note">The meter sensor isn’t answering, so whole-home figures have stopped.</div>':''}
+function plot(){const s=series(),bs=D.buckets,box=$('#plot'),w=box.clientWidth,h=250,L=52,B=24,T=8,tot=bs.map(b=>s.reduce((a,x)=>a+val(b,x.id),0)),raw=Math.max(...tot);
+ $('#gt').textContent=(D.has_meter?'Whole home, ':'Smart plugs, ')+R[rng][1];$('#leg').innerHTML=s.map(x=>`<span><i class="k" style="background:${x.c}"></i>${esc(x.name)}</span>`).join('');
+ document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.r==rng));
+ const top=raw>0?raw:1,p=10**Math.floor(Math.log10(top/4)),st=[1,2,5,10].map(x=>x*p).find(x=>x*4>=top)||10*p,max=st*Math.ceil(top/st-1e-9),Y=v=>T+(h-T-B)*(1-v/max),bw=(w-L)/bs.length,g=Math.min(24,Math.max(2,bw-2));
+ let o='';if(raw>0)for(let v=0;v<=max+st/2;v+=st)o+=`<line x1="${L}" x2="${w}" y1="${Y(v)}" y2="${Y(v)}" stroke="#1b222b"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end">${v?fmt(v):'0'}</text>`;
+ else o+=`<line x1="${L}" x2="${w}" y1="${Y(0)}" y2="${Y(0)}" stroke="#1b222b"/><text x="${w/2}" y="${h/2}" text-anchor="middle">Nothing used yet. This fills in as readings arrive.</text>`;
+ const step=Math.ceil(bs.length/Math.max(3,Math.floor((w-L)/80)));
+ bs.forEach((b,i)=>{const x=L+i*bw+(bw-g)/2;let a=0;const vis=s.filter(q=>val(b,q.id)>0);vis.forEach((q,j)=>{const v=val(b,q.id),y1=Y(a),y0=Y(a+v);a+=v;const last=j==vis.length-1,gap=last?0:2,H=Math.max(.5,y1-y0-gap),y=y0+gap,r=last?Math.min(4,g/2,H):0;o+=`<path d="M${x} ${y+H}V${y+r}q0 ${-r} ${r} ${-r}h${g-2*r}q${r} 0 ${r} ${r}V${y+H}z" fill="${q.c}"/>`});
+  if(i%step==0&&x+30<w)o+=`<text x="${x+g/2}" y="${h-6}" text-anchor="middle">${lab(b.t)}</text>`});
+ o+=`<rect id="hl" y="${T}" height="${h-T-B}" width="${bw}" fill="#fff" opacity="0"/>`;
+ box.querySelector('svg')?.remove();box.insertAdjacentHTML('afterbegin',`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc($('#gt').textContent)}, ${R[rng][0]}">${o}</svg>`);
+ const tip=$('#tip');box.onpointermove=e=>{const x=e.clientX-box.getBoundingClientRect().left,i=Math.floor((x-L)/bw),b=bs[i],H=$('#hl');if(!b){tip.style.display='none';H.setAttribute('opacity',0);return}H.setAttribute('x',L+i*bw);H.setAttribute('opacity',.06);
+  tip.innerHTML=`<b>${lab(b.t,1)}</b>`+(Object.keys(b.v).length?s.filter(q=>b.v[q.id]).map(q=>`<div class="r"><span><i class="k" style="background:${q.c}"></i>${esc(q.name)}</span><b>${fmt(val(b,q.id))}</b></div>`).join('')+`<div class="r"><span>Total</span><b>${fmt(tot[i])}</b></div>`:'<div>No readings</div>');tip.style.display='block';tip.style.left=Math.max(0,Math.min(w-tip.offsetWidth,x+(x>w/2?-tip.offsetWidth-14:14)))+'px'};
+ box.onpointerleave=()=>{tip.style.display='none';$('#hl').setAttribute('opacity',0)};
+ $('#tab').innerHTML=`<table><tr><th>When</th>${s.map(q=>`<th>${esc(q.name)}</th>`).join('')}<th>Total</th></tr>${bs.map((b,i)=>Object.keys(b.v).length?`<tr><td>${lab(b.t,1)}</td>${s.map(q=>`<td>${b.v[q.id]?fmt(val(b,q.id)):'–'}</td>`).join('')}<td class="n">${fmt(tot[i])}</td></tr>`:'').reverse().join('')}</table>`}
+function sources(){const d=D,u=d.price.free_now?0:d.price.unit_p,t=d.totals,sum=d.plugs.reduce((a,p)=>a+(p.w||0),0);
+ const row=(q,st,w)=>`<tr><td><i class="k" style="background:${q.c}"></i>${esc(q.name)}</td><td>${st}</td><td class="n">${W(w)}</td><td>${w==null?'–':gbp(w/1000*u)}</td><td>${gbp(t.today[q.id].p)}</td><td>${gbp(t.month[q.id].p)}</td><td>${w==null?'–':'£'+(w*8.76*d.price.unit_p/100).toFixed(0)}</td></tr>`;
+ $('#src').innerHTML=`<table><tr><th></th><th>Plug</th><th>Now</th><th>An hour</th><th>Today</th><th>This month</th><th>A year at this rate</th></tr>${series().map(q=>{const p=d.plugs.find(p=>p.id==q.id);return p?row(q,!p.ok?'Not answering':p.on?'On':'Off',p.w):row(q,'',d.meter_w==null?null:Math.max(0,d.meter_w-sum))}).join('')}</table>`;
+ const p=d.price;$('#foot').innerHTML=`${d.supplier?esc(d.supplier)+': ':''}${p.unit_p}p a unit and ${p.standing_p}p a day standing charge.`+(d.next_price?` From ${iso(d.next_price.from)}: ${d.next_price.unit_p}p and ${d.next_price.standing_p}p.`:'')+d.free.map(f=>` Free electric: ${iso(f.start)}, ${f.start.slice(11)} to ${f.end.slice(11)}.`).join('')+` Updated ${dt(d.now,{hour:'2-digit',minute:'2-digit',second:'2-digit'})}.`}
+function draw(){tiles();plot();sources()}
+async function load(){const me=++busy;try{const r=await fetch('/api/state?range='+rng,{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();if(me!=busy)return;D=j;draw()}catch(e){if(me==busy)$('#note').innerHTML='<div class="note">Can’t reach the dashboard just now, so these figures may be old.</div>'}}
+load();setInterval(()=>{if(!document.hidden)load()},15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{D&&plot()},100)});
+</script></body></html>

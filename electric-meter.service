@@ -1,0 +1,21 @@
+[Unit]
+Description=Electricity dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=CHANGE_ME
+WorkingDirectory=/opt/electric-meter
+EnvironmentFile=-/etc/electric-meter/tapo.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/electric-meter/venv/bin/python /opt/electric-meter/app.py
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/electric-meter/data
+
+[Install]
+WantedBy=multi-user.target

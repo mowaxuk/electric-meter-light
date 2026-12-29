@@ -1,0 +1,13 @@
+{
+  "supplier": "Your supplier",
+  "prices": [
+    {"from": "2026-01-01", "unit_p": 25.0, "standing_p": 55.0}
+  ],
+  "free": [],
+  "bill": {"start": "2026-01-01", "start_kwh": 12000.0, "next": "2026-02-01"},
+  "readings": [
+    {"at": "2026-01-10 18:00", "kwh": 12080}
+  ],
+  "meter": {"url": "http://192.168.1.50", "imp_per_kwh": 1000, "waiting": "Waiting for the light sensor."},
+  "plugs": []
+}

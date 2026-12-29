@@ -1,0 +1,8 @@
+secrets.yaml
+settings.json
+tapo.env
+data/
+venv/
+.esphome/
+__pycache__/
+*.db*

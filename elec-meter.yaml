@@ -1,0 +1,62 @@
+# Counts the flashes of an electricity meter's light. Board: ESP32-WROOM-32.
+# LM393 photodiode board: VCC->3V3, GND->GND, DO->GPIO27 (marked D27).
+substitutions:
+  # 60000 divided by the imp/kWh number on your meter: 1000 -> 60, 800 -> 75, 500 -> 120
+  watts_factor: "60"
+
+esphome:
+  name: elec-meter
+  friendly_name: Electric Meter
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+# 0s: without Home Assistant connected, the board would otherwise reboot every 15 min
+api:
+  reboot_timeout: 0s
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+web_server:
+  port: 80
+
+sensor:
+  # Watts now = flashes a minute x watts_factor
+  - platform: pulse_meter
+    id: power
+    name: "Power"
+    pin:
+      number: GPIO27
+      mode: INPUT
+    unit_of_measurement: W
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 0
+    # Ignore repeat edges within 50 ms (100 A flat out = one flash every ~156 ms)
+    internal_filter_mode: EDGE
+    internal_filter: 50ms
+    timeout: 5min
+    filters:
+      - multiply: ${watts_factor}
+    # Flashes since the board started. The dashboard adds them up and copes with restarts.
+    total:
+      id: flashes
+      name: "Flashes"
+      unit_of_measurement: flashes
+      accuracy_decimals: 0
+  - platform: uptime
+    name: "Uptime"
+    update_interval: 30s
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 30s
