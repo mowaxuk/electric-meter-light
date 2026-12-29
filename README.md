@@ -12,11 +12,24 @@ An ESP32 and a small light sensor count the meter's flashes. A small web page tu
 
 ## Try it first, no parts needed
 
+You need [Python](https://www.python.org/downloads/) 3.9 or newer.
+
+1. [Download the project](https://github.com/mowaxuk/electric-meter-light/archive/refs/heads/main.zip) and unzip it.
+2. Open a terminal in the unzipped folder, the one with `demo.py` in it.
+3. Start the demo:
+
+**Windows**
+```
+py -m pip install tzdata
+py demo.py
+```
+
+**Mac or Linux**
 ```
 python3 demo.py
 ```
 
-Then open http://localhost:8112. It needs Python 3.9 or newer and shows made-up figures.
+The dashboard opens in your browser with made-up figures. If it doesn't, go to `http://localhost:8112` **on the same computer, while the demo is running**. Press Ctrl+C to stop it.
 
 ![The dashboard with made-up figures](pics/dashboard.png)
 

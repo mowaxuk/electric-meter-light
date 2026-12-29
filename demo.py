@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""See the dashboard with made-up figures, no parts needed: python3 demo.py, then http://localhost:8112"""
-import asyncio, math, os, random, tempfile, time
+"""See the dashboard with made-up figures, no parts needed. Run it and the page opens in your browser."""
+import asyncio, math, os, random, sys, tempfile, threading, time, webbrowser, zoneinfo
 from datetime import datetime, timedelta
 
 os.environ['POWER_DB'] = os.path.join(tempfile.mkdtemp(), 'demo.db')
-import app
+try:
+    import app
+except zoneinfo.ZoneInfoNotFoundError:
+    sys.exit('Windows needs one extra bit first. Run:  py -m pip install tzdata')
 
 PLUGS = [('02:00:00:00:00:01', 'Computer', 110), ('02:00:00:00:00:02', 'Fridge', 40), ('02:00:00:00:00:03', 'TV', 35)]
 now = datetime.now(app.TZ)
@@ -52,5 +55,10 @@ async def fake_meter():
 
 app.watch_plug, app.watch_meter = fake_plug, fake_meter
 fill()
-print(f'Made-up figures at http://localhost:{app.PORT}', flush=True)
-asyncio.run(app.main())
+url = f'http://localhost:{app.PORT}'
+print(f'Made-up figures at {url}  (Ctrl+C to stop)', flush=True)
+threading.Timer(1.5, webbrowser.open, [url]).start()
+try:
+    asyncio.run(app.main())
+except KeyboardInterrupt:
+    pass
