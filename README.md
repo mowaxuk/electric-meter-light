@@ -59,6 +59,20 @@ METER LIGHT  ~ flash ~>  LIGHT SENSOR  --D27-->  ESP32  --Wi-Fi-->  app.py  --> 
 3. Install `elec-meter.yaml` on the board with [ESPHome](https://esphome.io). If it won't start loading over USB, hold **BOOT** and tap **EN**.
 4. Give the board a fixed address in your router.
 
+## Test it on the bench first
+
+![The light sensor board, with the clear bulb, the blue dial and the pin names](pics/bench-sensor.jpg)
+
+The clear bulb on the left sees the light. The blue dial sets how bright a flash has to be. **PWR-LED** shows it has power, and **DO-LED** lights when it sees a flash.
+
+![The sensor and ESP32 powered up on the bench, joined with crocodile clips](pics/bench-test.jpg)
+
+Crocodile clips are fine for this: GND and D27 along the top, 3V3 at the bottom.
+
+1. Power the board, and turn the dial until **DO-LED** just goes out.
+2. Shine a phone torch at the bulb. **DO-LED** should come on, then go off when you take the torch away.
+3. Open `http://your-board-address` and flash the torch. **Flashes** should go up. A few extra counts from waving a torch about are normal, and so are some silly watts. Ours claimed 65,000.
+
 ## Fit it to the meter
 
 1. Plug the board in and hold the sensor's bulb against the meter's flashing light.
